@@ -9,7 +9,7 @@ import React, {
 
 /**
  * Secto Café – Página de pedidos
- * Promociones Phila Hot: 3x2 permanente y 4x3 con interruptor manual
+ * Promociones Phila Hot: 3x2 y 4x3 permanentes con interruptores manuales independientes
  * Pokes temporalmente desactivados.
  */
 
@@ -33,7 +33,9 @@ const EARLY_DISCOUNT_PERCENT = 10;
 const ENABLE_EARLY_DISCOUNT = true;
 const EARLY_DISCOUNT_END_HOUR = 18;
 
-const FIXED_PROMO_PRICES = { c06: 1190 };
+const FIXED_PROMO_PRICES = { c05: 990, c06: 1190 };
+// true = mostrar 3x2; false = desactivar 3x2.
+const ENABLE_THREE_BY_TWO = true;
 // true = mostrar 4x3; false = desactivar 4x3.
 const ENABLE_FOUR_BY_THREE = true;
 const SPECIAL_PROMO_DATE = "2026-10-31";
@@ -195,8 +197,10 @@ function isAdvanceOrder(deliveryDate) {
     (deliveryDate === today && montevideoParts().hour < EARLY_DISCOUNT_END_HOUR);
 }
 
-function isFourByThreeAvailable(deliveryDate) {
-  return ENABLE_FOUR_BY_THREE;
+function isPromoAvailable(id) {
+  if (id === "c05") return ENABLE_THREE_BY_TWO;
+  if (id === "c06") return ENABLE_FOUR_BY_THREE;
+  return true;
 }
 
 function getItemDiscountPercent(item, deliveryDate) {
@@ -347,6 +351,12 @@ const MENU = [
 
   
       
+      {
+        id: "c05",
+        name: "3x2 Phila Hot Roll · 30 piezas",
+        price: FIXED_PROMO_PRICES.c05,
+        img: "/Photos/3x2.jpeg",
+      },
       {
         id: "c06",
         name: "4x3 Phila Hot Roll · 40 piezas",
@@ -1519,11 +1529,13 @@ export default function SectoCafePedidos() {
     0
   );
   const discount = subtotal - discountedSubtotal;
-  const invalidFourByThree = Boolean(cart.c06) && !isFourByThreeAvailable(selectedDate);
+  const invalidThreeByTwo = Boolean(cart.c05) && !isPromoAvailable("c05");
+  const invalidFourByThree = Boolean(cart.c06) && !isPromoAvailable("c06");
 
   useEffect(() => {
+    if (invalidThreeByTwo) dispatch({ type: "removeAll", item: { id: "c05" } });
     if (invalidFourByThree) dispatch({ type: "removeAll", item: { id: "c06" } });
-  }, [invalidFourByThree]);
+  }, [invalidThreeByTwo, invalidFourByThree]);
 
   // ===== ENVÍO GRATIS =====
 
@@ -1639,6 +1651,7 @@ export default function SectoCafePedidos() {
     phone.trim().length > 0 &&
     validTime &&
     combosComplete &&
+    !invalidThreeByTwo &&
     !invalidFourByThree &&
     (
       method === "pickup" ||
@@ -1762,7 +1775,12 @@ export default function SectoCafePedidos() {
   // ===== ENVIAR A KITCHEN =====
 
   const sendOrder = async (paid = false) => {
-    if (cart.c06 && !isFourByThreeAvailable(selectedDate)) {
+    if (cart.c05 && !isPromoAvailable("c05")) {
+      dispatch({ type: "removeAll", item: { id: "c05" } });
+      alert("La promoción 3x2 no está disponible en este momento.");
+      return;
+    }
+    if (cart.c06 && !isPromoAvailable("c06")) {
       dispatch({ type: "removeAll", item: { id: "c06" } });
       alert("La promoción 4x3 no está disponible en este momento.");
       return;
@@ -1902,7 +1920,7 @@ export default function SectoCafePedidos() {
               <img
                 key={i}
                 src={src}
-                alt="Secto Café"
+                alt="Secto - Sushi Vegano"
                 className="mb-4 w-full rounded-2xl border border-neutral-900 object-cover"
               />
             ))}
@@ -1947,7 +1965,7 @@ export default function SectoCafePedidos() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {cat.items.filter((item) => item.id !== "c06" || isFourByThreeAvailable(selectedDate)).map((item) => (
+                  {cat.items.filter((item) => isPromoAvailable(item.id)).map((item) => (
                     <article
                       key={item.id}
                       className="group border border-neutral-200 rounded-2xl overflow-hidden bg-white"
@@ -1971,7 +1989,7 @@ export default function SectoCafePedidos() {
                           </h3>
                           <div className="flex flex-wrap items-center gap-2 mt-2">
                             <span className="inline-flex rounded-md px-2 py-1 text-[11px] font-bold tracking-wide text-neutral-900" style={{ backgroundColor: "#b6b6b6" }}>
-                              {item.id === "c06" ? "PROMO 4x3" : `${getItemDiscountPercent(item, selectedDate)}% OFF`}
+                              {item.id === "c05" ? "PROMO 3x2" : item.id === "c06" ? "PROMO 4x3" : `${getItemDiscountPercent(item, selectedDate)}% OFF`}
                             </span>
                             {["c03", "c04"].includes(item.id) && (
                               <span className="text-[11px] font-medium text-neutral-600">

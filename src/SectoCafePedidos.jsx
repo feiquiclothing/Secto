@@ -9,7 +9,7 @@ import React, {
 
 /**
  * Secto Café – Página de pedidos
- * Promociones Phila Hot: 3x2 permanente y 4x3 el 20/11/2026
+ * Promociones Phila Hot: 3x2 permanente y 4x3 con interruptor manual
  * Pokes temporalmente desactivados.
  */
 
@@ -33,8 +33,9 @@ const EARLY_DISCOUNT_PERCENT = 10;
 const ENABLE_EARLY_DISCOUNT = true;
 const EARLY_DISCOUNT_END_HOUR = 18;
 
-const FIXED_PROMO_PRICES = { c05: 990, c06: 1290 };
-const FOUR_BY_THREE_DATE = "2026-11-20";
+const FIXED_PROMO_PRICES = { c06: 1190 };
+// true = mostrar 4x3; false = desactivar 4x3.
+const ENABLE_FOUR_BY_THREE = true;
 const SPECIAL_PROMO_DATE = "2026-10-31";
 const SPECIAL_PROMO_PERCENT = 20;
 
@@ -177,13 +178,13 @@ function getDiscountPercent(deliveryDate) {
 }
 
 // Todos los porcentajes se aplican al precio de lista de PedidosYa.
-// Los combos destacados tienen 25% normal y 30% anticipado.
-// El Hot Roll y su 3x2 usan 10% normal y 20% anticipado.
+// Doble y triple: 20% normal y 25% anticipado. Individual: 25% y 30%.
+// El Hot Roll usa 10% normal y 20% anticipado.
 // El descuento anticipado se aplica antes de las 18 para hoy,
 // o a cualquier hora si se elige una fecha futura.
 const FEATURED_DISCOUNTS = {
-  c03: { normal: 25, early: 30 }, // Combo doble
-  c04: { normal: 25, early: 30 }, // Combo triple
+  c03: { normal: 20, early: 25 }, // Combo doble
+  c04: { normal: 20, early: 25 }, // Combo triple
   c01: { normal: 25, early: 30 }, // Combo individual
 };
 
@@ -195,8 +196,7 @@ function isAdvanceOrder(deliveryDate) {
 }
 
 function isFourByThreeAvailable(deliveryDate) {
-  return todayInMontevideo() === FOUR_BY_THREE_DATE &&
-    deliveryDate === FOUR_BY_THREE_DATE;
+  return ENABLE_FOUR_BY_THREE;
 }
 
 function getItemDiscountPercent(item, deliveryDate) {
@@ -339,23 +339,18 @@ const MENU = [
       {
         id: "c02",
         name: "Combo pareja",
-        price: 1050,
+        price: 1150,
         img: "/Photos/combo pareja.jpeg",
       },
       
       
-      {
-        id: "c05",
-        name: "3x2 Phila Hot Roll · 30 piezas",
-        price: 990,
-        img: "/Photos/3x2.jpeg",
-      },
+
   
       
       {
         id: "c06",
         name: "4x3 Phila Hot Roll · 40 piezas",
-        price: 1290,
+        price: FIXED_PROMO_PRICES.c06,
         img: "/Photos/4x3.jpg",
       },
     ],
@@ -415,7 +410,7 @@ const MENU = [
       {
         id: "r09",
         name: "Creamy Tomato - Tomate seco | Palta | Rúcula | Philadelphia vegano | Batayaki | Verdeo",
-        price: 480,
+        price: 490,
         img: "/Photos/creamy.jpg",
       },
       {
@@ -432,9 +427,14 @@ const MENU = [
     items: [
       {
         id: "a01",
-        name: "Gyozas fritas (veganas)",
-        price: 240,
+        name: "5 gyozas fritas (veganas)",
+        price: 290,
         img: "/Photos/gyoza.JPG",
+      },
+      {
+        id: "a02",
+        name: "Gyozas fritas XL (10 piezas, veganas)",
+        price: 560,
       },
     ],
   },
@@ -1507,7 +1507,7 @@ export default function SectoCafePedidos() {
       : availableDates[0] || today;
 
   // Base PedidosYa: 10% normal, 20% anticipado.
-  // Destacados: 25% normal, 30% anticipado.
+  // Doble y triple: 20% normal, 25% anticipado. Individual: 25% y 30%.
   const discountPercent =
     getDiscountPercent(selectedDate);
 
@@ -1764,7 +1764,7 @@ export default function SectoCafePedidos() {
   const sendOrder = async (paid = false) => {
     if (cart.c06 && !isFourByThreeAvailable(selectedDate)) {
       dispatch({ type: "removeAll", item: { id: "c06" } });
-      alert("La promoción 4x3 solo está disponible para pedidos del 20/11/2026.");
+      alert("La promoción 4x3 no está disponible en este momento.");
       return;
     }
     if (!canSendNow || !validTime) {
@@ -1922,7 +1922,7 @@ export default function SectoCafePedidos() {
           <p className="text-xs text-neutral-300 mt-2">
             {ENABLE_EARLY_DISCOUNT
               ? "Pedí antes de las 18:00 o programá para otro día y conseguí hasta 30% OFF."
-              : "Descuentos directos en toda la carta."}
+              : "Descuentos directos en productos seleccionados."}
           </p>
           {selectedDate === today && earlyDiscountActive && (
             <p className="text-xs font-semibold text-neutral-100 mt-2">
@@ -1971,7 +1971,7 @@ export default function SectoCafePedidos() {
                           </h3>
                           <div className="flex flex-wrap items-center gap-2 mt-2">
                             <span className="inline-flex rounded-md px-2 py-1 text-[11px] font-bold tracking-wide text-neutral-900" style={{ backgroundColor: "#b6b6b6" }}>
-                              {item.id === "c05" ? "PROMO 3x2" : item.id === "c06" ? "PROMO 4x3" : `${getItemDiscountPercent(item, selectedDate)}% OFF`}
+                              {item.id === "c06" ? "PROMO 4x3" : `${getItemDiscountPercent(item, selectedDate)}% OFF`}
                             </span>
                             {["c03", "c04"].includes(item.id) && (
                               <span className="text-[11px] font-medium text-neutral-600">
@@ -2423,7 +2423,7 @@ export default function SectoCafePedidos() {
 
               {earlyDiscountActive && (
                 <p className="text-xs font-semibold text-green-700 mt-2">
-                  ✓ Anticipado aplicado: 20% en productos generales y 30% en destacados ·{" "}
+                  ✓ Anticipado aplicado: 20% en productos generales y hasta 30% en combos seleccionados ·{" "}
                   {selectedDate === today
                     ? "pedido realizado antes de las 18:00"
                     : "pedido programado para otro día"}

@@ -7,6 +7,8 @@ const SOURCE_OPTIONS = [
   { id: "phone", label: "Teléfono" },
   { id: "local", label: "Mostrador" },
   { id: "other", label: "Otro" },
+  { id: "pedidosya", label: "PedidosYa" },
+  { id: "salon", label: "Salón" },
 ];
 
 const METHOD_OPTIONS = [
@@ -79,6 +81,7 @@ const CATALOG = [
   },
 ];
 
+const dayKey = value => new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Montevideo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
 const STORAGE_KEY = "secto_admin_recent_orders";
 
 async function post(payload) {
@@ -141,7 +144,7 @@ function safeLoadRecentOrders() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map((o,i) => ({...o, localKey:o.localKey || `legacy-${i}-${o.createdAt || 0}`, stage:o.stage || "histórico"})) : [];
   } catch {
     return [];
   }
@@ -232,7 +235,15 @@ function OrderSummary({ order }) {
 }
 
 export default function Admin() {
-  const [source, setSource] = useState("whatsapp");
+  const [source, setSource] = useState("local");
+  const [view, setView] = useState("pos");
+  const [eventMode, setEventMode] = useState(false);
+  const [eventPrice, setEventPrice] = useState("380");
+  const [day, setDay] = useState(() => dayKey(Date.now()));
+  const [now, setNow] = useState(Date.now());
+  const [payment, setPayment] = useState("No registrado");
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const updateLocal = (key, patch) => setRecentOrders(prev => prev.map(o => o.localKey === key ? {...o, ...patch} : o));
   const [method, setMethod] = useState("pickup");
   const [customer, setCustomer] = useState("");
   const [notes, setNotes] = useState("");
@@ -301,10 +312,10 @@ export default function Admin() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify(recentOrders.slice(0, 20))
+        JSON.stringify(recentOrders)
       );
     } catch {
-      // Historial auxiliar: si falla, no bloquea el Admin.
+      setMessage("No se pudo guardar el historial local. No cierres esta pestaña.", "error");
     }
   }, [recentOrders]);
 
@@ -350,7 +361,7 @@ export default function Admin() {
   const addManualItem = () => {
     const price = Number(manualPrice);
 
-    if (!manualName.trim() || !Number.isFinite(price) || price < 0) {
+    if (!manualName.trim() || !manualPrice.trim() || !Number.isFinite(price) || price < 0) {
       setMessage("Completá nombre y precio válido del ítem manual.", "error");
       return;
     }
@@ -443,6 +454,7 @@ export default function Admin() {
         qty: row.qty,
       })),
       notes: notes.trim(),
+      payment,
     };
 
     try {
@@ -459,12 +471,15 @@ export default function Admin() {
 
       const savedOrder = {
         ...order,
+        localKey: `local-${createdAt}-${Math.random().toString(36).slice(2)}`,
+        stage: "pendiente",
+        payment,
         id,
         wroteRow: r?.wroteRow,
         buildId: r?.buildId,
       };
 
-      setRecentOrders((prev) => [savedOrder, ...prev].slice(0, 20));
+      setRecentOrders((prev) => [savedOrder, ...prev]);
 
       setMessage(
         `PEDIDO CREADO\nid: ${id} | total: ${formatMoney(total)} | wroteRow: ${
@@ -477,6 +492,7 @@ export default function Admin() {
       setCustomer("");
       setNotes("");
       setPaid(false);
+      setPayment("No registrado");
       setTime("ASAP");
       setOrderItems([]);
     } catch (e) {
@@ -490,6 +506,7 @@ export default function Admin() {
     setCustomer("");
     setNotes("");
     setPaid(false);
+      setPayment("No registrado");
     setTime("ASAP");
     setOrderItems([]);
     setMessage("");
@@ -542,610 +559,37 @@ export default function Admin() {
     font: "inherit",
   };
 
-  return (
-    <div
-      style={{
-        padding: 16,
-        fontFamily: "system-ui, sans-serif",
-        maxWidth: 900,
-        margin: "0 auto",
-        color: "#1a1a1a",
-      }}
-    >
-      <header>
-        <h1 style={{ margin: 0 }}>SECTO — ADMIN</h1>
-
-        <p
-          style={{
-            opacity: 0.65,
-            margin: "6px 0 0",
-            maxWidth: 650,
-          }}
-        >
-          Carga manual de pedidos. Elegí los productos y el total se calcula solo.
-          Los pedidos web siguen entrando automáticamente.
-        </p>
-      </header>
-
-      <main
-        style={{
-          display: "grid",
-          gap: 20,
-          marginTop: 20,
-        }}
-      >
-        <section
-          style={{
-            border: "1px solid #e5e5e5",
-            borderRadius: 14,
-            padding: 16,
-          }}
-        >
-          <h2 style={{ fontSize: 16, margin: "0 0 14px" }}>
-            NUEVO PEDIDO
-          </h2>
-
-          <div style={{ display: "grid", gap: 14 }}>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                gap: 10,
-              }}
-            >
-              <label>
-                <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 5 }}>
-                  Origen
-                </div>
-
-                <select
-                  value={source}
-                  onChange={(e) => setSource(e.target.value)}
-                  style={fieldStyle}
-                >
-                  {SOURCE_OPTIONS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 5 }}>
-                  Entrega
-                </div>
-
-                <select
-                  value={method}
-                  onChange={(e) => setMethod(e.target.value)}
-                  style={fieldStyle}
-                >
-                  {METHOD_OPTIONS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 5 }}>
-                  Horario
-                </div>
-
-                <input
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  placeholder="ASAP / 20:00"
-                  style={fieldStyle}
-                />
-              </label>
-            </div>
-
-            <input
-              placeholder="Cliente / nombre (opcional)"
-              value={customer}
-              onChange={(e) => setCustomer(e.target.value)}
-              style={fieldStyle}
-            />
-
-            <div
-              style={{
-                border: "1px solid #e5e5e5",
-                borderRadius: 12,
-                padding: 12,
-                display: "grid",
-                gap: 10,
-                background: "#fafafa",
-              }}
-            >
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 14 }}>
-                  AGREGAR PRODUCTO
-                </div>
-                <div style={{ fontSize: 12, opacity: 0.55, marginTop: 3 }}>
-                  Precio cargado automáticamente.
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "minmax(150px, .8fr) minmax(220px, 1.4fr) auto",
-                  gap: 8,
-                  alignItems: "end",
-                }}
-              >
-                <label>
-                  <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 5 }}>
-                    Categoría
-                  </div>
-
-                  <select
-                    value={categoryId}
-                    onChange={(e) => {
-                      const nextCategory =
-                        CATALOG.find((cat) => cat.id === e.target.value) ||
-                        CATALOG[0];
-
-                      setCategoryId(nextCategory.id);
-                      setSelectedItemId(nextCategory.items[0].id);
-                    }}
-                    style={fieldStyle}
-                  >
-                    {CATALOG.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 5 }}>
-                    Producto
-                  </div>
-
-                  <select
-                    value={selectedItemId}
-                    onChange={(e) => setSelectedItemId(e.target.value)}
-                    style={fieldStyle}
-                  >
-                    {selectedCategory.items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} — {formatMoney(item.price)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => addItem(selectedCatalogItem)}
-                  style={{
-                    ...buttonStyle,
-                    background: "#111",
-                    color: "#fff",
-                    fontWeight: 800,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  + Agregar
-                </button>
-              </div>
-
-              <details>
-                <summary
-                  style={{
-                    cursor: "pointer",
-                    fontSize: 12,
-                    opacity: 0.7,
-                  }}
-                >
-                  Agregar ítem manual
-                </summary>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 140px auto",
-                    gap: 8,
-                    marginTop: 10,
-                  }}
-                >
-                  <input
-                    value={manualName}
-                    onChange={(e) => setManualName(e.target.value)}
-                    placeholder="Nombre del ítem"
-                    style={fieldStyle}
-                  />
-
-                  <input
-                    value={manualPrice}
-                    onChange={(e) => setManualPrice(e.target.value)}
-                    placeholder="Precio"
-                    inputMode="decimal"
-                    style={fieldStyle}
-                  />
-
-                  <button
-                    type="button"
-                    onClick={addManualItem}
-                    style={buttonStyle}
-                  >
-                    Agregar
-                  </button>
-                </div>
-              </details>
-            </div>
-
-            <div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  marginBottom: 8,
-                }}
-              >
-                <div style={{ fontWeight: 800, fontSize: 14 }}>
-                  PEDIDO
-                </div>
-
-                <div style={{ fontWeight: 900, fontSize: 18 }}>
-                  {formatMoney(total)}
-                </div>
-              </div>
-
-              {orderItems.length === 0 ? (
-                <div
-                  style={{
-                    border: "1px dashed #ddd",
-                    borderRadius: 12,
-                    padding: 18,
-                    textAlign: "center",
-                    fontSize: 13,
-                    opacity: 0.55,
-                  }}
-                >
-                  Todavía no agregaste productos.
-                </div>
-              ) : (
-                <div style={{ display: "grid", gap: 8 }}>
-                  {orderItems.map((row) => (
-                    <div
-                      key={row.id}
-                      style={{
-                        border: "1px solid #e5e5e5",
-                        borderRadius: 10,
-                        padding: 10,
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 12,
-                        alignItems: "center",
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700 }}>
-                          {row.name}
-                        </div>
-                        <div style={{ fontSize: 12, opacity: 0.6, marginTop: 2 }}>
-                          {formatMoney(row.price)} c/u ·{" "}
-                          {formatMoney(row.price * row.qty)}
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: 6,
-                          alignItems: "center",
-                          flexShrink: 0,
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => changeQty(row.id, -1)}
-                          style={{
-                            ...buttonStyle,
-                            padding: "6px 10px",
-                          }}
-                        >
-                          −
-                        </button>
-
-                        <strong
-                          style={{
-                            minWidth: 24,
-                            textAlign: "center",
-                          }}
-                        >
-                          {row.qty}
-                        </strong>
-
-                        <button
-                          type="button"
-                          onClick={() => changeQty(row.id, 1)}
-                          style={{
-                            ...buttonStyle,
-                            padding: "6px 10px",
-                          }}
-                        >
-                          +
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label={`Quitar ${row.name}`}
-                          onClick={() => removeItem(row.id)}
-                          style={{
-                            ...buttonStyle,
-                            padding: "6px 10px",
-                            color: "#777",
-                          }}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <textarea
-              placeholder="Notas del pedido, variantes, dirección, elección de rolls del combo, etc."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={4}
-              style={{
-                ...fieldStyle,
-                resize: "vertical",
-                lineHeight: 1.45,
-              }}
-            />
-
-            <label
-              style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "center",
-                fontSize: 14,
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={paid}
-                onChange={(e) => setPaid(e.target.checked)}
-              />
-              Ya pagó
-            </label>
-
-            <div
-              style={{
-                display: "flex",
-                gap: 10,
-                flexWrap: "wrap",
-              }}
-            >
-              <button
-                onClick={submit}
-                disabled={!canSubmit}
-                style={{
-                  ...buttonStyle,
-                  flex: "1 1 260px",
-                  fontWeight: 800,
-                  background: canSubmit ? "#111" : "#f1f1f1",
-                  color: canSubmit ? "#fff" : "#888",
-                  cursor: canSubmit ? "pointer" : "not-allowed",
-                }}
-              >
-                {sending
-                  ? "Creando pedido…"
-                  : `Crear pedido · ${formatMoney(total)}`}
-              </button>
-
-              <button
-                onClick={clearForm}
-                disabled={sending}
-                style={buttonStyle}
-              >
-                Limpiar
-              </button>
-            </div>
-
-            {status && (
-              <div
-                style={{
-                  borderRadius: 10,
-                  padding: 11,
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-word",
-                  fontSize: 12,
-                  background:
-                    statusType === "error"
-                      ? "#fff4f4"
-                      : statusType === "success"
-                      ? "#f5faf5"
-                      : "#f7f7f7",
-                  border:
-                    statusType === "error"
-                      ? "1px solid #f0caca"
-                      : "1px solid #e8e8e8",
-                }}
-              >
-                {status}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {nextOrder && (
-          <section>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 10,
-                marginBottom: 8,
-              }}
-            >
-              <h2 style={{ fontSize: 14, margin: 0 }}>
-                PRÓXIMO SIN IMPRIMIR
-              </h2>
-
-              <button
-                onClick={() => copyOrder(nextOrder)}
-                style={{
-                  ...buttonStyle,
-                  padding: "7px 10px",
-                  fontSize: 12,
-                }}
-              >
-                Copiar
-              </button>
-            </div>
-
-            <OrderSummary order={nextOrder} />
-          </section>
-        )}
-
-        <section>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 12,
-              marginBottom: 8,
-            }}
-          >
-            <div>
-              <h2 style={{ fontSize: 14, margin: 0 }}>
-                CREADOS DESDE ADMIN
-              </h2>
-
-              <div style={{ fontSize: 12, opacity: 0.55, marginTop: 3 }}>
-                Últimos {recentOrders.length} guardados en este navegador.
-              </div>
-            </div>
-
-            {recentOrders.length > 0 && (
-              <button
-                onClick={clearHistory}
-                style={{
-                  ...buttonStyle,
-                  padding: "7px 10px",
-                  fontSize: 12,
-                }}
-              >
-                Limpiar historial
-              </button>
-            )}
-          </div>
-
-          {recentOrders.length === 0 ? (
-            <div
-              style={{
-                border: "1px dashed #ddd",
-                borderRadius: 12,
-                padding: 18,
-                fontSize: 13,
-                opacity: 0.55,
-                textAlign: "center",
-              }}
-            >
-              Todavía no creaste pedidos desde este Admin.
-            </div>
-          ) : (
-            <div style={{ display: "grid", gap: 10 }}>
-              {recentOrders.map((order, index) => (
-                <div
-                  key={`${order.id || "local"}-${order.createdAt || index}`}
-                >
-                  <OrderSummary order={order} />
-
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "flex-end",
-                      marginTop: 5,
-                    }}
-                  >
-                    <button
-                      onClick={() => copyOrder(order)}
-                      style={{
-                        ...buttonStyle,
-                        padding: "6px 9px",
-                        fontSize: 12,
-                      }}
-                    >
-                      Copiar pedido
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <details
-          style={{
-            border: "1px solid #e5e5e5",
-            borderRadius: 12,
-            padding: 12,
-          }}
-        >
-          <summary
-            style={{
-              cursor: "pointer",
-              fontWeight: 700,
-              fontSize: 13,
-            }}
-          >
-            DIAGNÓSTICO
-          </summary>
-
-          <div
-            style={{
-              display: "grid",
-              gap: 10,
-              marginTop: 12,
-            }}
-          >
-            <p style={{ margin: 0, fontSize: 12, opacity: 0.6 }}>
-              Herramientas técnicas. No son necesarias para cargar un pedido normal.
-            </p>
-
-            <div
-              style={{
-                display: "flex",
-                gap: 10,
-                flexWrap: "wrap",
-              }}
-            >
-              <button
-                onClick={ping}
-                disabled={checking}
-                style={buttonStyle}
-              >
-                Ping / buildId
-              </button>
-
-              <button
-                onClick={peekNext}
-                disabled={checking}
-                style={buttonStyle}
-              >
-                Ver próximo sin imprimir
-              </button>
-            </div>
-          </div>
-        </details>
-      </main>
-    </div>
-  );
+  const active = recentOrders.filter(o => ["pendiente","preparando","listo"].includes(o.stage));
+  const daily = recentOrders.filter(o => o.createdAt && dayKey(o.createdAt) === day);
+  const gross = daily.reduce((a,o)=>a+Number(o.total||0),0);
+  const localGross = daily.filter(o=>["local","salon"].includes(o.source)).reduce((a,o)=>a+Number(o.total||0),0);
+  const hot = CATALOG.flatMap(c=>c.items).find(p=>p.id==="r04");
+  const eventValid = eventPrice.trim() !== "" && Number.isFinite(Number(eventPrice)) && Number(eventPrice)>=0;
+  const visible = eventMode ? [{...hot, price:Number(eventPrice), id:`event-r04-${eventPrice}`}]:selectedCategory.items;
+  const stages = ["pendiente","preparando","listo","entregado"];
+  return <div className="secto-pos">
+    <style>{`
+      .secto-pos{max-width:1440px;margin:auto;padding:20px;font:14px system-ui,sans-serif;color:#171717;background:#f5f5f3;min-height:100vh;box-sizing:border-box}
+      .secto-pos *{box-sizing:border-box}.secto-pos button,.secto-pos input,.secto-pos select,.secto-pos textarea{font:inherit;color:inherit}.secto-pos button{border:1px solid #d4d4d4;background:white;border-radius:8px;padding:12px;cursor:pointer;min-height:44px}.secto-pos button:disabled{opacity:.45;cursor:not-allowed}.secto-pos button.on,.secto-pos button.primary{background:#171717;color:white;border-color:#171717}.secto-pos input:not([type=checkbox]),.secto-pos select,.secto-pos textarea{width:100%;padding:11px;border:1px solid #ccc;border-radius:8px;background:white}.secto-pos .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.secto-pos .panel{background:white;border:1px solid #ddd;border-radius:12px;padding:16px;min-width:0}.secto-pos .layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:16px;align-items:start}.secto-pos .products{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:16px 0}.secto-pos .product{text-align:left;min-height:90px;display:flex;flex-direction:column;justify-content:space-between}.secto-pos .tickets{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.secto-pos .line{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #eee}.secto-pos .grow{flex:1;min-width:0}.secto-pos small{color:#666}.secto-pos h2{font-size:16px;margin:0 0 14px}.secto-pos .stack{display:grid;gap:10px}.secto-pos .total{font-size:30px;font-weight:800}.secto-pos .status{padding:12px;background:#eee;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}.secto-pos .error{background:#ffe5e5}.secto-pos .stage{font-weight:700;text-transform:uppercase;font-size:12px}.secto-pos .stage-pendiente{color:#a13c00}.secto-pos .stage-listo{color:#176b37}@media(max-width:760px){.secto-pos{padding:10px}.secto-pos .layout{grid-template-columns:1fr}}
+    `}</style>
+    <header className="bar" style={{marginBottom:16}}><div className="grow"><h1 style={{margin:0,fontSize:24}}>SECTO / POS</h1><small>Operativa individual · UYU</small></div><label><input type="checkbox" checked={eventMode} disabled={sending} onChange={e=>setEventMode(e.target.checked)}/> Modo evento</label></header>
+    <nav className="bar" style={{marginBottom:16}}>{[["pos","Nueva comanda"],["kitchen",`Cocina (${active.length})`],["cash","Caja"],["history","Historial"]].map(([id,label])=><button key={id} className={view===id?"on":""} onClick={()=>setView(id)}>{label}</button>)}</nav>
+    {status && <div role="status" className={`status ${statusType==="error"?"error":""}`}>{status}</div>}
+    {view==="pos" && <fieldset disabled={sending} style={{border:0,padding:0,margin:0,minWidth:0}}><div className="layout">
+      <section className="panel"><h2>CATÁLOGO</h2>
+      {eventMode?<label>Precio Hot Roll para evento<input type="number" min="0" value={eventPrice} onChange={e=>setEventPrice(e.target.value)}/></label>:<div className="bar">{CATALOG.filter(c=>c.id!=="pokes").map(c=><button key={c.id} className={categoryId===c.id?"on":""} onClick={()=>setCategoryId(c.id)}>{c.name}</button>)}</div>}
+      <div className="products">{visible.map(p=><button key={p.id} className="product" disabled={eventMode&&!eventValid} onClick={()=>addItem(p)}><strong>{p.name}</strong><span>{formatMoney(p.price)}　+</span></button>)}</div>
+      <details><summary>Producto manual / precio especial</summary><div className="stack" style={{marginTop:10}}><input placeholder="Producto" value={manualName} onChange={e=>setManualName(e.target.value)}/><input placeholder="Precio" type="number" min="0" value={manualPrice} onChange={e=>setManualPrice(e.target.value)}/><button onClick={addManualItem}>Agregar</button></div></details></section>
+      <section className="panel stack"><h2>COMANDA ACTUAL</h2><div className="bar">{SOURCE_OPTIONS.map(o=><button key={o.id} className={source===o.id?"on":""} onClick={()=>{setSource(o.id);setMethod(o.id==="pedidosya"?"delivery":"pickup");}}>{o.label}</button>)}</div>
+      <input placeholder="Mesa / cliente / número de pedido" value={customer} onChange={e=>setCustomer(e.target.value)}/><div className="bar"><select aria-label="Entrega" value={method} onChange={e=>setMethod(e.target.value)}>{METHOD_OPTIONS.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select><input aria-label="Horario" value={time} onChange={e=>setTime(e.target.value)} placeholder="ASAP / 20:00"/></div>
+      {!orderItems.length&&<small>Seleccioná productos para empezar.</small>}{orderItems.map(row=><div className="line" key={row.id}><div className="grow"><strong>{row.name}</strong><br/><small>{formatMoney(row.price*row.qty)}</small></div><button onClick={()=>changeQty(row.id,-1)}>−</button><strong>{row.qty}</strong><button onClick={()=>changeQty(row.id,1)}>+</button><button aria-label={`Quitar ${row.name}`} onClick={()=>removeItem(row.id)}>×</button></div>)}
+      <textarea rows={2} placeholder="Notas / variantes / rolls del combo" value={notes} onChange={e=>setNotes(e.target.value)}/><label><input type="checkbox" checked={paid} onChange={e=>{setPaid(e.target.checked);if(!e.target.checked)setPayment("No registrado");}}/> Ya pagó</label>{paid&&<select value={payment} onChange={e=>setPayment(e.target.value)}>{["No registrado","Efectivo","Tarjeta","Transferencia","Planta Baja","PedidosYa"].map(p=><option key={p}>{p}</option>)}</select>}
+      <div className="total">{formatMoney(total)}</div><button className="primary" disabled={!canSubmit} onClick={submit}>{sending?"Guardando…":"Enviar comanda"}</button><button onClick={()=>{if(!orderItems.length||window.confirm("¿Descartar comanda actual?"))clearForm();}}>Limpiar</button></section>
+    </div></fieldset>}
+    {view==="kitchen"&&<><div className="bar" style={{marginBottom:12}}><button disabled={checking} onClick={peekNext}>Consultar próximo sin imprimir</button><small>Consulta del servidor; no importa ni marca como impreso.</small></div>{nextOrder&&<div className="panel"><OrderSummary order={nextOrder}/><button onClick={()=>copyOrder(nextOrder)}>Copiar pedido</button></div>}<div className="tickets">{active.slice().reverse().map(o=><article className="panel stack" key={o.localKey}><div className={`stage stage-${o.stage}`}>{o.stage} · {Math.max(0,Math.floor((now-Number(o.createdAt))/60000))} min</div><OrderSummary order={o}/><button className="primary" onClick={()=>updateLocal(o.localKey,{stage:stages[stages.indexOf(o.stage)+1]})}>{({pendiente:"Iniciar preparación",preparando:"Marcar listo",listo:"Entregar"})[o.stage]}</button><button onClick={()=>copyOrder(o)}>Copiar comanda</button></article>)}</div>{!active.length&&<p>No hay comandas locales activas.</p>}</>}
+    {view==="cash"&&<section className="panel stack"><h2>CAJA LOCAL</h2><input type="date" value={day} onChange={e=>setDay(e.target.value)}/><small>Solo pedidos registrados desde este navegador. No es un cierre fiscal ni incluye automáticamente pedidos web.</small><div className="total">{formatMoney(gross)}</div><div>{daily.length} pedidos registrados</div>{SOURCE_OPTIONS.map(s=><div className="line" key={s.id}><span className="grow">{s.label}</span><strong>{formatMoney(daily.filter(o=>o.source===s.id).reduce((a,o)=>a+Number(o.total||0),0))}</strong></div>)}<div>Marcado pagado: {formatMoney(daily.filter(o=>o.paid).reduce((a,o)=>a+Number(o.total||0),0))}</div><div>Planta Baja (30% de salón y mostrador): {formatMoney(localGross*.3)}</div><strong>Secto estimado: {formatMoney(gross-localGross*.3)}</strong><small>Antes de comisiones, costos y ajustes. El reparto supone que salón y mostrador son ventas presenciales.</small><button onClick={()=>{const blob=new Blob([JSON.stringify(daily,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`secto-${day}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Exportar registros del día</button></section>}
+    {view==="history"&&<div className="tickets">{recentOrders.map(o=><article className="panel stack" key={o.localKey}><small>{o.stage} · {o.payment||"Medio no registrado"}</small><OrderSummary order={o}/><button onClick={()=>copyOrder(o)}>Copiar</button></article>)}</div>}
+    <details style={{marginTop:20}}><summary>Diagnóstico</summary><div className="bar"><button disabled={checking} onClick={ping}>Ping / buildId</button><button disabled={checking} onClick={peekNext}>Próximo sin imprimir</button></div>{nextOrder&&view!=="kitchen"&&<OrderSummary order={nextOrder}/>}</details>
+    <p><small>Estados de cocina y medios de pago auxiliares guardados en este navegador. Los pedidos se envían al backend existente.</small></p>
+  </div>;
 }

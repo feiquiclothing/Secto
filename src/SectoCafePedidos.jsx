@@ -30,7 +30,7 @@ const FORCE_CLOSED = false;
 // ===== PROMOCIONES =====
 const EARLY_DISCOUNT_PERCENT = 10;
 // Interruptor de promoción anticipada: true = activa, false = solo precios normales.
-const ENABLE_EARLY_DISCOUNT = true;
+const ENABLE_EARLY_DISCOUNT = false;
 const EARLY_DISCOUNT_END_HOUR = 18;
 
 const FIXED_PROMO_PRICES = { c05: 990, c06: 1190 };

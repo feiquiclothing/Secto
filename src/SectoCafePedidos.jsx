@@ -27,6 +27,12 @@ const ASAP_CUTOFF_MINUTES = 23 * 60 + 30;
 const FORCE_OPEN = false;
 const FORCE_CLOSED = false;
 
+// Horarios especiales de Navidad 2026 (Montevideo).
+const CHRISTMAS_EVE = "2026-12-24";
+const CHRISTMAS_DAY = "2026-12-25";
+const CHRISTMAS_RESERVATIONS_OPEN = true; // Cambiar a false para cerrar reservas del 24 manualmente.
+const CHRISTMAS_HOURS = ["15:00", "16:00", "17:00", "18:00", "19:00"];
+
 // ===== PROMOCIONES =====
 const EARLY_DISCOUNT_PERCENT = 10;
 // Interruptor de promoción anticipada: true = activa, false = solo precios normales.
@@ -122,6 +128,7 @@ function advanceISODate(iso, days) {
 }
 
 function isBusinessDate(iso) {
+  if (iso === CHRISTMAS_DAY) return false;
   const [year, month, date] =
     iso.split("-").map(Number);
 
@@ -132,13 +139,19 @@ function isBusinessDate(iso) {
   return OPEN_DAYS.includes(weekday);
 }
 
+function isOrderDateAvailable(iso, today = todayInMontevideo()) {
+  if (!isBusinessDate(iso)) return false;
+  if (iso !== CHRISTMAS_EVE) return true;
+  return CHRISTMAS_RESERVATIONS_OPEN && (today < CHRISTMAS_EVE || (today === CHRISTMAS_EVE && getCurrentMinutesInTZ() <= 18 * 60 + 30));
+}
+
 function scheduleDates() {
   const today = todayInMontevideo();
 
   return Array.from(
     { length: 8 },
     (_, i) => advanceISODate(today, i)
-  ).filter(isBusinessDate);
+  ).filter((iso) => isOrderDateAvailable(iso, today));
 }
 
 function formatDeliveryDate(iso) {
@@ -155,14 +168,14 @@ function formatDeliveryDate(iso) {
   );
 }
 
-function hoursForDate(iso) {
-  if (!iso || !isBusinessDate(iso)) {
-    return [];
-  }
+function serviceHours(iso) {
+  if (!iso || !isOrderDateAvailable(iso)) return [];
+  return iso === CHRISTMAS_EVE ? CHRISTMAS_HOURS : HOURS;
+}
 
-  return iso === todayInMontevideo()
-    ? futureHours()
-    : HOURS;
+function hoursForDate(iso) {
+  if (!iso || !isOrderDateAvailable(iso)) return [];
+  return iso === todayInMontevideo() ? futureHours() : serviceHours(iso);
 }
 
 // ===== DESCUENTO DINÁMICO =====
@@ -258,13 +271,11 @@ function isSpecialPromoToday() {
 }
 
 function isOpenBySchedule() {
+  const today = todayInMontevideo();
+  if (!isOrderDateAvailable(today)) return false;
   const { day, hour } = getNowInTZ();
-
-  return (
-    OPEN_DAYS.includes(day) &&
-    hour >= OPEN_HOUR_START &&
-    hour < OPEN_HOUR_END
-  );
+  if (today === CHRISTMAS_EVE) return hour >= 15 && hour < 19;
+  return OPEN_DAYS.includes(day) && hour >= OPEN_HOUR_START && hour < OPEN_HOUR_END;
 }
 
 const currency = (uy) =>
@@ -571,7 +582,7 @@ function getCurrentMinutesInTZ() {
 function futureHours() {
   const nowMin = getCurrentMinutesInTZ();
 
-  return HOURS.filter((h) => {
+  return serviceHours(todayInMontevideo()).filter((h) => {
     const [H, M] = h.split(":").map(Number);
 
     const departureMinutes =
@@ -1616,7 +1627,7 @@ export default function SectoCafePedidos() {
 
     if (
       time === "asap" &&
-      !asapAvailable
+      (selectedDate !== today || !asapAvailable)
     ) {
       setTime(
         availableHours[0] || ""
@@ -1785,6 +1796,15 @@ export default function SectoCafePedidos() {
       alert("La promoción 4x3 no está disponible en este momento.");
       return;
     }
+    // Comprobar nuevamente las fechas y horarios justo antes de registrar el pedido.
+    const liveToday = todayInMontevideo();
+    const liveSlot = time === "asap" ? nextAsapDeparture() : time;
+    if (!scheduleDates().includes(selectedDate) ||
+        !liveSlot || !hoursForDate(selectedDate).includes(liveSlot) ||
+        (time === "asap" && (selectedDate !== liveToday || !isOpenBySchedule() || liveSlot !== asapDeparture))) {
+      alert("El horario seleccionado ya no está disponible. Elegí otra fecha u horario.");
+      return;
+    }
     if (!canSendNow || !validTime) {
       alert(
         "Revisá los datos del pedido. Completá nombre, teléfono, dirección/zona y todas las opciones de los combos."
@@ -1928,8 +1948,30 @@ export default function SectoCafePedidos() {
         </section>
       )}
 
-      {/* Banner: descuento actual y cómo obtener el anticipado */}
+      {/* Banner navideño temporal; vuelve al mensaje habitual después del 25. */}
       <section className="max-w-6xl mx-auto px-4 pt-5">
+        {today <= CHRISTMAS_DAY && today >= "2026-12-22" ? (
+          <div className="rounded-2xl bg-neutral-950 text-white px-5 py-6 sm:px-8 sm:py-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+              <div>
+                <p className="text-xs font-medium tracking-widest text-neutral-300 mb-2">NAVIDAD · SECTO</p>
+                <h1 className="text-2xl sm:text-3xl leading-tight font-bold max-w-xl">QUE TU CENA DE NAVIDAD NO SEA UNA <span className="underline decoration-2 underline-offset-4">ENSALADA.</span></h1>
+                <p className="text-sm text-neutral-300 mt-3">Sushi 100% vegetal para tus fiestas.</p>
+                <p className="text-sm mt-3"><span className="font-semibold">24/12:</span> salidas de 15 a 19 h · <span className="font-semibold">25/12:</span> cerrado.</p>
+                <p className="text-sm text-neutral-300 mt-1">{availableDates.includes(CHRISTMAS_EVE) ? (today < CHRISTMAS_EVE ? "Reservá hasta el 23/12 para asegurar tu pedido." : "Últimas reservas sujetas a disponibilidad.") : "Las reservas para el 24 ya cerraron."}</p>
+              </div>
+              {availableDates.includes(CHRISTMAS_EVE) && (
+                <button type="button" onClick={() => {
+                  setDeliveryDate(CHRISTMAS_EVE);
+                  setTime(hoursForDate(CHRISTMAS_EVE)[0] || "");
+                  document.getElementById("secto-menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }} className="rounded-xl bg-white text-neutral-950 px-5 py-3 font-semibold text-sm whitespace-nowrap">
+                  {selectedDate === CHRISTMAS_EVE ? "Elegí tu sushi para el 24" : "Reservá para el 24"}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className="rounded-2xl bg-neutral-950 text-white px-5 py-4">
           <p className="text-lg font-semibold">PEDÍ DIRECTO, PAGÁ MENOS.</p>
           <p className="text-sm text-neutral-200 mt-1">
@@ -1948,9 +1990,10 @@ export default function SectoCafePedidos() {
             </p>
           )}
         </div>
+        )}
       </section>
 
-      <main className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <main id="secto-menu" className="scroll-mt-20 max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
 
         <section className="lg:col-span-2 space-y-8">
           {MENU.map((cat) => (
@@ -2449,8 +2492,9 @@ export default function SectoCafePedidos() {
               )}
 
               <p className="text-xs text-neutral-500 mt-1">
-                Lo antes posible se asigna a la siguiente
-                salida · Salidas de 19:00 a 00:00.
+                {selectedDate === CHRISTMAS_EVE
+                  ? "Horario especial del 24/12: salidas de 15:00 a 19:00."
+                  : "Lo antes posible se asigna a la siguiente salida · Salidas de 19:00 a 00:00."}
               </p>
 
               {(isEveningDeparture ||

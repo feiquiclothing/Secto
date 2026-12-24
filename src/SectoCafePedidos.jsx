@@ -142,7 +142,7 @@ function isBusinessDate(iso) {
 function isOrderDateAvailable(iso, today = todayInMontevideo()) {
   if (!isBusinessDate(iso)) return false;
   if (iso !== CHRISTMAS_EVE) return true;
-  return CHRISTMAS_RESERVATIONS_OPEN && (today < CHRISTMAS_EVE || (today === CHRISTMAS_EVE && getCurrentMinutesInTZ() <= 18 * 60 + 30));
+  return CHRISTMAS_RESERVATIONS_OPEN && (today < CHRISTMAS_EVE || (today === CHRISTMAS_EVE && getCurrentMinutesInTZ() < 15 * 60));
 }
 
 function scheduleDates() {
@@ -1958,7 +1958,7 @@ export default function SectoCafePedidos() {
                 <h1 className="text-2xl sm:text-3xl leading-tight font-bold max-w-xl">QUE TU CENA DE NAVIDAD NO SEA UNA <span className="underline decoration-2 underline-offset-4">ENSALADA.</span></h1>
                 <p className="text-sm text-neutral-300 mt-3">Sushi 100% vegetal para tus fiestas.</p>
                 <p className="text-sm mt-3"><span className="font-semibold">24/12:</span> salidas de 15 a 19 h · <span className="font-semibold">25/12:</span> cerrado.</p>
-                <p className="text-sm text-neutral-300 mt-1">{availableDates.includes(CHRISTMAS_EVE) ? (today < CHRISTMAS_EVE ? "Reservá hasta el 23/12 para asegurar tu pedido." : "Últimas reservas sujetas a disponibilidad.") : "Las reservas para el 24 ya cerraron."}</p>
+                <p className="text-sm text-neutral-300 mt-1">{availableDates.includes(CHRISTMAS_EVE) ? "Reservá hasta el 24/12 a las 15 h." : "Las reservas para el 24 ya cerraron."}</p>
               </div>
               {availableDates.includes(CHRISTMAS_EVE) && (
                 <button type="button" onClick={() => {
@@ -2493,7 +2493,7 @@ export default function SectoCafePedidos() {
 
               <p className="text-xs text-neutral-500 mt-1">
                 {selectedDate === CHRISTMAS_EVE
-                  ? "Horario especial del 24/12: salidas de 15:00 a 19:00."
+                  ? "Horario especial del 24/12: salidas de 15:00 a 19:00. Reservas hasta las 15 h."
                   : "Lo antes posible se asigna a la siguiente salida · Salidas de 19:00 a 00:00."}
               </p>
 

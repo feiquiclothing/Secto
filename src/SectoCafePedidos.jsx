@@ -27,11 +27,11 @@ const ASAP_CUTOFF_MINUTES = 23 * 60 + 30;
 const FORCE_OPEN = false;
 const FORCE_CLOSED = false;
 
-// Horarios especiales de Navidad 2026 (Montevideo).
-const CHRISTMAS_EVE = "2026-12-24";
-const CHRISTMAS_DAY = "2026-12-25";
-const CHRISTMAS_RESERVATIONS_OPEN = true; // Cambiar a false para cerrar reservas del 24 manualmente.
-const CHRISTMAS_HOURS = ["15:00", "16:00", "17:00", "18:00", "19:00"];
+// Horarios especiales de Año Nuevo 2026–2027 (Montevideo).
+const NEW_YEAR_EVE = "2026-12-31";
+const NEW_YEAR_DAY = "2027-01-01";
+const NEW_YEAR_RESERVATIONS_OPEN = true; // Cambiar a false para cerrar reservas del 31 manualmente.
+const NEW_YEAR_HOURS = ["15:00", "16:00", "17:00", "18:00", "19:00"];
 
 // ===== PROMOCIONES =====
 const EARLY_DISCOUNT_PERCENT = 10;
@@ -128,7 +128,7 @@ function advanceISODate(iso, days) {
 }
 
 function isBusinessDate(iso) {
-  if (iso === CHRISTMAS_DAY) return false;
+  if (iso === NEW_YEAR_DAY) return false;
   const [year, month, date] =
     iso.split("-").map(Number);
 
@@ -141,8 +141,8 @@ function isBusinessDate(iso) {
 
 function isOrderDateAvailable(iso, today = todayInMontevideo()) {
   if (!isBusinessDate(iso)) return false;
-  if (iso !== CHRISTMAS_EVE) return true;
-  return CHRISTMAS_RESERVATIONS_OPEN && (today < CHRISTMAS_EVE || (today === CHRISTMAS_EVE && getCurrentMinutesInTZ() < 15 * 60));
+  if (iso !== NEW_YEAR_EVE) return true;
+  return NEW_YEAR_RESERVATIONS_OPEN && (today < NEW_YEAR_EVE || (today === NEW_YEAR_EVE && getCurrentMinutesInTZ() < 15 * 60));
 }
 
 function scheduleDates() {
@@ -170,7 +170,7 @@ function formatDeliveryDate(iso) {
 
 function serviceHours(iso) {
   if (!iso || !isOrderDateAvailable(iso)) return [];
-  return iso === CHRISTMAS_EVE ? CHRISTMAS_HOURS : HOURS;
+  return iso === NEW_YEAR_EVE ? NEW_YEAR_HOURS : HOURS;
 }
 
 function hoursForDate(iso) {
@@ -274,7 +274,7 @@ function isOpenBySchedule() {
   const today = todayInMontevideo();
   if (!isOrderDateAvailable(today)) return false;
   const { day, hour } = getNowInTZ();
-  if (today === CHRISTMAS_EVE) return hour >= 15 && hour < 19;
+  if (today === NEW_YEAR_EVE) return hour >= 15 && hour < 19;
   return OPEN_DAYS.includes(day) && hour >= OPEN_HOUR_START && hour < OPEN_HOUR_END;
 }
 
@@ -1948,25 +1948,25 @@ export default function SectoCafePedidos() {
         </section>
       )}
 
-      {/* Banner navideño temporal; vuelve al mensaje habitual después del 25. */}
+      {/* Banner de Año Nuevo temporal; vuelve al mensaje habitual después del 1/1. */}
       <section className="max-w-6xl mx-auto px-4 pt-5">
-        {today <= CHRISTMAS_DAY && today >= "2026-12-22" ? (
+        {today <= NEW_YEAR_DAY && today >= "2026-12-29" ? (
           <div className="rounded-2xl bg-neutral-950 text-white px-5 py-6 sm:px-8 sm:py-8">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
               <div>
-                <p className="text-xs font-medium tracking-widest text-neutral-300 mb-2">NAVIDAD · SECTO</p>
-                <h1 className="text-2xl sm:text-3xl leading-tight font-bold max-w-xl">QUE TU CENA DE NAVIDAD NO SEA UNA <span className="underline decoration-2 underline-offset-4">ENSALADA.</span></h1>
+                <p className="text-xs font-medium tracking-widest text-neutral-300 mb-2">AÑO NUEVO · SECTO</p>
+                <h1 className="text-2xl sm:text-3xl leading-tight font-bold max-w-xl">QUE TU CENA DE FIN DE AÑO NO SEA UNA <span className="underline decoration-2 underline-offset-4">ENSALADA.</span></h1>
                 <p className="text-sm text-neutral-300 mt-3">Sushi 100% vegetal para tus fiestas.</p>
-                <p className="text-sm mt-3"><span className="font-semibold">24/12:</span> salidas de 15 a 19 h · <span className="font-semibold">25/12:</span> cerrado.</p>
-                <p className="text-sm text-neutral-300 mt-1">{availableDates.includes(CHRISTMAS_EVE) ? "Reservá hasta el 24/12 a las 15 h." : "Las reservas para el 24 ya cerraron."}</p>
+                <p className="text-sm mt-3"><span className="font-semibold">31/12:</span> salidas de 15 a 19 h · <span className="font-semibold">01/01:</span> cerrado.</p>
+                <p className="text-sm text-neutral-300 mt-1">{availableDates.includes(NEW_YEAR_EVE) ? "Reservá hasta el 31/12 a las 15 h." : "Las reservas para el 31 ya cerraron."}</p>
               </div>
-              {availableDates.includes(CHRISTMAS_EVE) && (
+              {availableDates.includes(NEW_YEAR_EVE) && (
                 <button type="button" onClick={() => {
-                  setDeliveryDate(CHRISTMAS_EVE);
-                  setTime(hoursForDate(CHRISTMAS_EVE)[0] || "");
+                  setDeliveryDate(NEW_YEAR_EVE);
+                  setTime(hoursForDate(NEW_YEAR_EVE)[0] || "");
                   document.getElementById("secto-menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }} className="rounded-xl bg-white text-neutral-950 px-5 py-3 font-semibold text-sm whitespace-nowrap">
-                  {selectedDate === CHRISTMAS_EVE ? "Elegí tu sushi para el 24" : "Reservá para el 24"}
+                  {selectedDate === NEW_YEAR_EVE ? "Elegí tu sushi para el 31" : "Reservá para el 31"}
                 </button>
               )}
             </div>
@@ -2492,8 +2492,8 @@ export default function SectoCafePedidos() {
               )}
 
               <p className="text-xs text-neutral-500 mt-1">
-                {selectedDate === CHRISTMAS_EVE
-                  ? "Horario especial del 24/12: salidas de 15:00 a 19:00. Reservas hasta las 15 h."
+                {selectedDate === NEW_YEAR_EVE
+                  ? "Horario especial del 31/12: salidas de 15:00 a 19:00. Reservas hasta las 15 h."
                   : "Lo antes posible se asigna a la siguiente salida · Salidas de 19:00 a 00:00."}
               </p>
 
